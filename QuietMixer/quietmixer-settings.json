@@ -1,0 +1,29 @@
+{
+  "SchemaVersion": 5,
+  "Level": 70,
+  "FocusPercent": 100,
+  "Eq": [
+    -4,
+    4,
+    3,
+    -1,
+    2,
+    4,
+    2,
+    0
+  ],
+  "Profile": "Footsteps",
+  "Custom": [
+    -4,
+    4,
+    3,
+    -1,
+    2,
+    4,
+    2,
+    0
+  ],
+  "SourceId": "",
+  "OutputId": "",
+  "Latency": 50
+}

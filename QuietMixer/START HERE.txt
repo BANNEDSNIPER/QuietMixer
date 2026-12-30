@@ -1,0 +1,44 @@
+QUIET MIXER  /  WINDOWS x64
+
+Extract the whole download to a writable folder, such as Documents.
+QuietMixer.exe includes the .NET runtime. Run it from the extracted folder.
+
+First time on this PC
+
+1. If you already see CABLE Input (VB-Audio Virtual Cable) in Windows
+   sound outputs, skip to step 3.
+
+2. Right-click VBCABLE_Driver_Pack46.zip and choose Extract All.
+   Open the extracted folder and read readme.txt. If you agree to the
+   terms, right-click VBCABLE_Setup_x64.exe and choose Run as administrator.
+   Choose Install Driver. Save your work and restart Windows.
+
+3. Keep your headphones as the default Windows output. In your game's
+   audio settings, select CABLE Input (VB-Audio Virtual Cable) for game
+   sound. You can send voice chat straight to the headphones.
+
+4. Open QuietMixer.exe normally. Set Game output to the same CABLE Input.
+   Set Headphones to your actual headset. Start with a low listening
+   volume, choose Footsteps, and click Start playback. Leave the app open.
+
+Step focus
+
+The bundle starts with Footsteps, 100% Step focus, a 70% headphone level
+and a 50 ms buffer. The label turns green when the effect is active.
+Step focus can mistake other short sounds for steps. Lower it if the mix
+changes too much. At 0% you keep the EQ alone. Editing the eight bands
+selects Custom and disables Step focus. Select Footsteps to restore it.
+
+Troubleshooting
+
+* Waiting for audio? Play a sound in the game. Check that the game and
+  Quiet Mixer both use CABLE Input, not CABLE Output or CABLE In 16ch.
+* No sound? Stop playback, click Refresh and check the headphone selection.
+* Stutters? Stop playback, select a 75 or 100 ms buffer, then start again.
+* To stop using the mixer, set the game output back to your headset.
+* Settings are saved beside the app. Keep a clean ZIP for your next PC.
+
+VB-CABLE is donationware by Vincent Burel. Donations are welcome.
+The original VB-Audio package and its license are included unchanged.
+https://www.vb-cable.com  |  https://vb-audio.com/Cable/
+See Notices for the included .NET runtime and NAudio terms.

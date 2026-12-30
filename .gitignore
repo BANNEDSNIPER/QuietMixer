@@ -1,0 +1,9 @@
+src/bin/
+src/obj/
+*.pdb
+*.tmp
+*.user
+eq-results.txt
+QuietMixer-Windows-x64.zip
+QuietMixer/QuietMixer.exe
+.vs/
