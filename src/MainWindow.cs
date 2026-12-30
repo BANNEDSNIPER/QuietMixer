@@ -121,6 +121,11 @@ internal sealed class MainWindow : Form
     readonly StudioCombo appearance=new();
     readonly Button checkUpdate,installUpdate;
     readonly Label updateStatus;
+    readonly Panel aiPanel;
+    readonly Button modelDownload,modelToggle,mixerTab,aiTab;
+    readonly Label modelStatus,modelProgressText,modelActivity;
+    readonly DownloadBar modelProgress;
+    readonly CancellationTokenSource formLifetime=new();
     ReleaseUpdate? availableUpdate;
     List<(string Id,string Name)> devices=[];
     bool updating;
@@ -151,7 +156,9 @@ internal sealed class MainWindow : Form
         StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
         AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);ClientSize=new Size(864,552);
         Controls.Add(new WaveMark{Bounds=new(20,20,28,24)});
-        Caption(this,"Quiet Mixer",56,12,232,40,17,true);
+        Caption(this,"Quiet Mixer",56,12,136,40,16,true);
+        mixerTab=ButtonOn(this,"Mixer",200,16,64,32);
+        aiTab=ButtonOn(this,"AI",272,16,48,32);
         var left=new Panel{Bounds=new(20,64,296,372),BackColor=Theme.Card};
         var right=new Panel{Bounds=new(332,64,512,372),BackColor=Theme.Card};
         Controls.AddRange([left,right]);
@@ -223,12 +230,34 @@ internal sealed class MainWindow : Form
         updateStatus=Caption(this,"Version "+Updater.Current,216,504,292,32,9,false,true);
         checkUpdate.Click+=async (_,_)=>await CheckUpdate();
         installUpdate.Click+=async (_,_)=>await InstallUpdate();
+        aiPanel=new Panel{Bounds=new(20,64,824,372),BackColor=Theme.Card,Visible=false};
+        Controls.Add(aiPanel);
+        Caption(aiPanel,"Adaptive Footsteps",24,16,450,36,16,true);
+        Caption(aiPanel,"Local audio model",24,56,440,24,10,false,true);
+        Caption(aiPanel,"Uses the Footsteps preset and Step focus level to adjust the EQ during playback.",24,88,764,28);
+        Caption(aiPanel,"It lifts likely step detail and reduces competing frequencies during loud impacts.",24,116,764,28,10,false,true);
+        modelStatus=Caption(aiPanel,"",24,168,760,28,11,true);
+        modelProgress=new DownloadBar{Bounds=new(24,208,520,8),AccessibleName="Model download progress"};
+        aiPanel.Controls.Add(modelProgress);
+        modelProgressText=Caption(aiPanel,"",560,196,224,30,10,false,true);
+        modelDownload=ButtonOn(aiPanel,"Download model",24,236,160,36);
+        modelToggle=ButtonOn(aiPanel,"Enable AI",196,236,148,36);
+        modelActivity=Caption(aiPanel,"",24,292,760,28,10);
+        Caption(aiPanel,"Audio stays on this PC. Only the model file downloads from GitHub.",24,324,760,24,10,false,true);
+        mixerTab.Click+=(_,_)=>ShowPage(false);
+        aiTab.Click+=(_,_)=>ShowPage(true);
+        modelDownload.Click+=async (_,_)=>await DownloadModel();
+        modelToggle.Click+=(_,_)=>{settings.AdaptiveFootsteps=!settings.AdaptiveFootsteps;RefreshModelStatus();Save();};
+        modelToggle.Enabled=false;
         timer.Tick+=(_,_)=>ReadMeter();
         saveTimer.Tick+=(_,_)=>{saveTimer.Stop();if(!Store.Save(settings))status.Text="Settings could not be saved.";};
         engine.Fault+=message=>{if(IsHandleCreated&&!IsDisposed)BeginInvoke((Action)(()=>{engine.Stop();UpdateStatus("Audio stopped — "+message);}));};
-        FormClosing+=(_,_)=>{timer.Stop();saveTimer.Stop();engine.Dispose();if(preview==null)Store.Save(settings);};
+        FormClosing+=(_,_)=>{formLifetime.Cancel();timer.Stop();saveTimer.Stop();engine.Dispose();if(preview==null)Store.Save(settings);};
+        if(preview==null)settings.Model=FootstepModel.Installed();
         Choose(preview==null?settings.Profile:"Footsteps");
         ApplyTheme(preview??settings.Appearance);
+        ShowPage(false);
+        RefreshModelStatus();
         if(preview==null)RefreshDevices();
         else
         {
@@ -238,6 +267,78 @@ internal sealed class MainWindow : Form
             saveTimer.Stop();
         }
         if(play)Shown+=(_,_)=>TogglePlayback();
+    }
+    void ShowPage(bool showAi)
+    {
+        aiPanel.Visible=showAi;
+        graph.Parent!.Visible=!showAi;
+        meter.Parent!.Parent!.Visible=!showAi;
+        foreach(var button in buttons.Values)button.Visible=!showAi;
+        DrawTabs();
+        RefreshModelStatus();
+    }
+    void DrawTabs()
+    {
+        bool showAi=aiPanel.Visible;
+        aiTab.BackColor=showAi?Theme.Active:Theme.Card;
+        mixerTab.BackColor=showAi?Theme.Card:Theme.Active;
+        aiTab.ForeColor=showAi?Theme.Accent:Theme.Text;
+        mixerTab.ForeColor=showAi?Theme.Text:Theme.Accent;
+    }
+    bool downloading;
+    async Task DownloadModel()
+    {
+        if(downloading || settings.Model!=null)return;
+        downloading=true;
+        modelDownload.Enabled=false;
+        modelStatus.Text="Downloading model…";
+        modelProgress.Value=0;
+        modelProgressText.Text="0%";
+        try
+        {
+            var progress=new Progress<int>(percent=>{
+                if(IsDisposed || !downloading)return;
+                modelProgress.Value=percent;
+                modelProgressText.Text=percent+"%";
+            });
+            settings.Model=await FootstepModel.Download(progress,formLifetime.Token);
+            if(IsDisposed)return;
+            settings.AdaptiveFootsteps=true;
+            Save();
+        }
+        catch(Exception ex) when(ex is IOException or InvalidDataException or HttpRequestException or OperationCanceledException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            if(!IsDisposed)MessageBox.Show(this,ex.Message,"Model download failed");
+        }
+        finally
+        {
+            downloading=false;
+            if(!IsDisposed)RefreshModelStatus();
+        }
+    }
+    void RefreshModelStatus()
+    {
+        if(downloading)return;
+        bool installed=settings.Model!=null;
+        modelStatus.Text=installed?"Model downloaded":"Model not downloaded";
+        modelProgress.Value=installed?100:0;
+        modelProgressText.Text=installed?"Verified · 1 KB":"1 KB download";
+        modelDownload.Enabled=!installed;
+        modelToggle.Enabled=installed;
+        modelToggle.Text=settings.AdaptiveFootsteps && installed?"Disable AI":"Enable AI";
+        UpdateModelActivity();
+    }
+    void UpdateModelActivity()
+    {
+        modelActivity.Text=settings.Model==null?"Download the model to enable adaptive EQ":
+            !settings.AdaptiveFootsteps?"AI off":
+            settings.Profile!="Footsteps"?"Select the Footsteps preset to use AI":
+            settings.FocusPercent==0?"Raise Step focus above 0% to use AI":
+            !engine.Running?"Ready · Start playback":
+            quiet>16?"Ready · Waiting for game audio":
+            engine.ImpactActivity>.12f?"Working · Reducing loud impact frequencies":
+            engine.Activity>.2f?"Working · Bringing out step detail":
+            engine.AdaptiveFrames>0?"Working · Listening for footsteps":"Ready · Waiting for game audio";
     }
     void ApplyTheme(string name)
     {
@@ -266,6 +367,7 @@ internal sealed class MainWindow : Form
             entry.Value.ForeColor=entry.Key==settings.Profile?Theme.Accent:Theme.Text;
         }
         UpdateFocus();
+        DrawTabs();
     }
     async Task CheckUpdate()
     {
@@ -310,6 +412,7 @@ internal sealed class MainWindow : Form
         }
         details.Text=name switch{"Footsteps"=>"Low impacts and shoe detail","Clarity"=>"Upper mids and treble","Flat"=>"No EQ gain","Warm"=>"Fuller bass and softer highs",_=>"Saved custom EQ"};
         UpdateFocus();
+        UpdateModelActivity();
         for(int i=0;i<sliders.Count;i++)
         {
             sliders[i].Value=(int)settings.Eq[i]; numbers[i].Text=settings.Eq[i].ToString("+0;-0;0")+" dB";
@@ -373,6 +476,7 @@ internal sealed class MainWindow : Form
         lastFrames=frames;
         status.Text=quiet>16?"Playing   /   Waiting for audio from "+source.Text:
             "Playing   /   "+settings.Profile+"   /   "+settings.Latency+" ms buffer";
+        if(aiPanel.Visible)UpdateModelActivity();
     }
     void UpdateStatus(string text)
     {
@@ -380,6 +484,7 @@ internal sealed class MainWindow : Form
         status.Text=text;start.Text=engine.Running?"Stop playback":"Start playback";
         source.Enabled=dest.Enabled=latency.Enabled=refresh.Enabled=!engine.Running;
         held=0;lastFrames=0;quiet=0;meter.Width=0;readout.Text="—";timer.Enabled=engine.Running;
+        UpdateModelActivity();
     }
     void Save(){if(!updating){saveTimer.Stop();saveTimer.Start();}}
 }

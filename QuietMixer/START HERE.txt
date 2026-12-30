@@ -48,3 +48,8 @@ See Notices for the included .NET runtime and NAudio terms.
 Updates
 Click Check for update, then Update when a release is available.
 Quiet Mixer restarts at the same path and keeps its settings.
+
+Adaptive Footsteps
+Open AI and click Download model. Choose Footsteps, set Step focus above
+zero and start playback. The model runs on this PC using game audio.
+Turn it off from the AI tab to return to the regular Footsteps preset.

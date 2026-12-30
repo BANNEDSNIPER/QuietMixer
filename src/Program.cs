@@ -18,6 +18,21 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if(args is ["--model-test",var modelReport])
+        {
+            var log=new List<string>();
+            try
+            {
+                var model=FootstepModel.Download(new Progress<int>(),CancellationToken.None).GetAwaiter().GetResult();
+                if(FootstepModel.Installed()==null)throw new IOException("Downloaded model could not be loaded.");
+                bool ok=FocusChecks.CheckAdaptive(model,log);
+                log.Add(ok?"PASS":"FAIL");
+                Environment.ExitCode=ok?0:1;
+            }
+            catch(Exception ex){log.Add(ex.Message);Environment.ExitCode=1;}
+            File.WriteAllLines(modelReport,log);
+            return;
+        }
         if(args is ["--apply-update",var parent,var playback,var hash] && int.TryParse(parent,out int oldId))
         {
             Updater.Apply(oldId,playback=="play",hash);
@@ -48,7 +63,7 @@ internal static class Program
                 var src = d.First(x => x.Name.Contains("Cable Input", StringComparison.OrdinalIgnoreCase)
                     && x.Name.Contains("VB-Audio", StringComparison.OrdinalIgnoreCase));
                 var dst = d.First(x => x.Name.Contains("headh", StringComparison.OrdinalIgnoreCase) && x.Name.Contains("Realtek"));
-                var s = new AudioSettings { Level = 0, Latency=50 };
+                var s = new AudioSettings { Level = 0, Latency=50, AdaptiveFootsteps=true, Model=FootstepModel.Installed() };
                 using var engine = new AudioEngine(() => s);
                 string? fault = null;
                 engine.Fault += m => fault = m;

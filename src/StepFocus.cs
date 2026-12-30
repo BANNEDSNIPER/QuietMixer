@@ -12,8 +12,12 @@ internal sealed class StepFocus
     readonly float binWidth, dt, track, smooth;
     int position, age, consecutive;
     float focus, strength, lowMemory, highMemory, cooldown;
+    float impactFocus;
+    long adaptiveFrames;
     public int Delay => n;
     public float Activity => focus * strength;
+    public float ImpactActivity => Volatile.Read(ref impactFocus);
+    public long AdaptiveFrames => Interlocked.Read(ref adaptiveFrames);
 
     public StepFocus(int rate, int channels)
     {
@@ -30,7 +34,7 @@ internal sealed class StepFocus
         mask=new float[bins]; gain=new float[bins];
     }
 
-    public void Frame(float[] samples,int start,float amount)
+    public void Frame(float[] samples,int start,float amount,FootstepModel? model)
     {
         int p=position*channels;
         for(int c=0;c<channels;c++)
@@ -42,17 +46,17 @@ internal sealed class StepFocus
         position=(position+1)&(n-1);
         if(position%hop!=0)return;
         strength+=Math.Clamp(amount-strength,-dt/.025f,dt/.025f);
-        if(strength>0) Analyze();
+        if(strength>0) Analyze(model);
         else if(age>0)
         {
-            age=consecutive=0; focus=lowMemory=highMemory=cooldown=0;
+            age=consecutive=0; focus=lowMemory=highMemory=cooldown=impactFocus=0;
             Array.Clear(recent); Array.Clear(background); Array.Clear(mask);
         }
     }
 
     static float Unit(float x)=>Math.Clamp(x,0,1);
     static float Rise(float x,float a,float b)=>Unit((x-a)/(b-a));
-    void Analyze()
+    void Analyze(FootstepModel? model)
     {
         Array.Clear(power);
         for(int c=0;c<channels;c++)
@@ -72,6 +76,8 @@ internal sealed class StepFocus
         // Compare individual frequencies with the recent bed, so a steady
         // loud sound at another frequency need not hide the onset.
         float low=0,high=0,lowBed=0,highBed=0,air=0,attack=0,total=0;
+        Span<float> bands=stackalloc float[5];
+        bands.Clear();
         for(int k=0;k<bins;k++)
         {
             float hz=k*binWidth;
@@ -79,6 +85,8 @@ internal sealed class StepFocus
             recent[k]+=smooth*(energy-recent[k]);
             float bed=background[k];
             float extra=Math.Max(0,recent[k]-1.65f*bed-1e-10f);
+            if(model!=null)
+                bands[hz<94?0:hz<=405?1:hz<1100?2:hz<=5000?3:4]+=extra;
             total+=energy;
             attack+=Math.Max(0,energy-2*bed);
             if(hz>=90 && hz<=405) {low+=extra; lowBed+=bed;}
@@ -103,8 +111,20 @@ internal sealed class StepFocus
         if(age<24)age++;
         consecutive=score>.1f?Math.Min(3,consecutive+1):0;
         if(consecutive<3)score=0;
+        if(model!=null)
+        {
+            Interlocked.Increment(ref adaptiveFrames);
+            var (step,impact)=model.Infer(bands,attack);
+            score*=Rise(step,.22f,.80f);
+            float target=Rise(impact,.40f,.9f)*Rise(attack,.003f,.018f);
+            if(age<24)target=0;
+            impactFocus+=(target-impactFocus)*(target>impactFocus?.58f:.035f);
+        }
+        else impactFocus=0;
         focus+=(score-focus)*(score>focus?.58f:.048f);
-        if(focus<.004f){focus=0;return;}
+        if(focus<.004f)focus=0;
+        if(impactFocus<.004f)impactFocus=0;
+        if(focus==0 && impactFocus==0)return;
 
         // One real gain per frequency shared by both ears, with no panning,
         // phase rotation or crossfeed. Above 100%, increase the lift while
@@ -115,6 +135,18 @@ internal sealed class StepFocus
         {
             float m=(mask[Math.Max(0,k-1)]+4*mask[k]+mask[Math.Min(bins-1,k+1)])/6;
             float db=focus*(strength*lift*m-Math.Min(1,strength)*duck*(1-m));
+            if(impactFocus>0)
+            {
+                float hz=k*binWidth;
+                float rumble=1-Rise(hz,130,460);
+                float bed=Rise(hz,420,650)*(1-Rise(hz,850,1500));
+                float airCut=Rise(hz,4300,6800);
+                // Leave the main footstep detail band with more headroom.
+                float excess=Math.Max(0,recent[k]-background[k]);
+                float prominence=Rise(excess,.000015f,.00032f);
+                float cut=Math.Max(8*rumble,Math.Max(4*bed,5*airCut))*(.25f+.75f*prominence);
+                db-=impactFocus*Math.Min(1,strength)*cut;
+            }
             gain[k]=MathF.Pow(10,db/20)-1;
         }
         for(int c=0;c<channels;c++)

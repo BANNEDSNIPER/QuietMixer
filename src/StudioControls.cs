@@ -3,6 +3,33 @@ using System.ComponentModel;
 
 namespace QuietMixer;
 
+internal sealed class DownloadBar : Control
+{
+    private int value;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public int Value
+    {
+        get=>value;
+        set
+        {
+            this.value=Math.Clamp(value,0,100);
+            AccessibleDescription=this.value+" percent";
+            Invalidate();
+        }
+    }
+    public DownloadBar()
+    {
+        DoubleBuffered=true;
+        AccessibleRole=AccessibleRole.ProgressBar;
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.Clear(Theme.Edge);
+        using var fill=new SolidBrush(Theme.Accent);
+        e.Graphics.FillRectangle(fill,0,0,Width*value/100,Height);
+    }
+}
+
 internal sealed class WaveMark : Control
 {
     public WaveMark() { SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true); BackColor=Theme.Bg; }

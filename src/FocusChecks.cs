@@ -10,9 +10,9 @@ internal static class FocusChecks
         float envelope=Math.Min(1,t/384f)*MathF.Exp(-t/3600f);
         return envelope*(.022f*Tone(t,200)+.009f*Tone(t,2400)+.004f*Tone(t,3300));
     }
-    static float[] Render(float[] input,int percent,out float peakActivity)
+    static float[] Render(float[] input,int percent,out float peakActivity,FootstepModel? model=null)
     {
-        var settings=new AudioSettings{Level=70,FocusPercent=percent};
+        var settings=new AudioSettings{Level=70,FocusPercent=percent,AdaptiveFootsteps=model!=null,Model=model};
         var p=new Processor(Rate,2,()=>settings);
         float[] x=new float[input.Length+p.Delay*2],block=new float[2*241];
         input.CopyTo(x,0); peakActivity=0;
@@ -25,6 +25,38 @@ internal static class FocusChecks
             Array.Copy(block,0,x,i,count);
         }
         return x[(2*p.Delay)..];
+    }
+    public static bool CheckAdaptive(FootstepModel model,List<string> log)
+    {
+        var mix=new float[Rate*2];
+        for(int i=0;i<Rate;i++)
+        {
+            float bed=.065f*Tone(i,800);
+            mix[2*i]=bed+Step(i-Onset);
+            mix[2*i+1]=bed*.5f+.5f*Step(i-Onset);
+        }
+        var flat=Render(mix,0,out _);
+        var steps=Render(mix,100,out _,model);
+        double stepLift=Db(steps,2400,0,Onset+480)-Db(flat,2400,0,Onset+480);
+        double bedChange=Db(steps,800,0,16000)-Db(flat,800,0,16000);
+        for(int i=Onset;i<Rate;i++)
+        {
+            int t=i-Onset;
+            float envelope=Math.Min(t/96f,1)*MathF.Exp(-t/2800f);
+            float impact=envelope*(.64f*Tone(t,70)+.24f*Tone(t,180)+.17f*Tone(t,650)+
+                .19f*Tone(t,3700)+.19f*Tone(t,7200));
+            mix[2*i]+=impact;
+            mix[2*i+1]+=.5f*impact;
+        }
+        var baseline=Render(mix,100,out _);
+        var adaptive=Render(mix,100,out _,model);
+        double rumble=Db(adaptive,70,0,Onset+350)-Db(baseline,70,0,Onset+350);
+        double detail=Db(adaptive,2400,0,Onset+350)-Db(baseline,2400,0,Onset+350);
+        double stereoError=adaptive.Where((x,i)=>i%2==0).Select((x,i)=>Math.Abs(x*.5f-adaptive[2*i+1])).Max();
+        log.Add($"Step detail {stepLift:F2} dB, steady bed {bedChange:F2} dB");
+        log.Add($"Mixed impact rumble {rumble:F2} dB, step detail {detail:F2} dB, channel ratio error {stereoError:G}");
+        return stepLift>2 && Math.Abs(bedChange)<.05 && rumble<-2 && detail>rumble+2 &&
+            stereoError<.00001 && adaptive.All(v=>float.IsFinite(v)&&Math.Abs(v)<=1);
     }
     static double Db(float[] x,int hz,int channel,int start)
     {

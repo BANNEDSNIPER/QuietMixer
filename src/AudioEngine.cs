@@ -24,6 +24,9 @@ public sealed class AudioSettings
     public float Level { get; set; } = 65;
     public int FocusPercent { get; set; } = 80;
     public string Appearance { get; set; } = "Graphite";
+    public bool AdaptiveFootsteps { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal FootstepModel? Model { get; set; }
     public float[] Eq { get; set; } = Presets.Curves["Footsteps"].ToArray();
     public string Profile { get; set; } = "Footsteps";
     public float[] Custom { get; set; } = Presets.Curves["Footsteps"].ToArray();
@@ -39,6 +42,8 @@ public sealed class Processor
     readonly StepFocus focus;
     public int Delay => focus.Delay;
     public float Activity => focus.Activity;
+    public float ImpactActivity => focus.ImpactActivity;
+    public long AdaptiveFrames => focus.AdaptiveFrames;
     BiQuadFilter[][] filters;
     BiQuadFilter[][]? previous;
     float[] current;
@@ -73,6 +78,7 @@ public sealed class Processor
         }
         float target=Math.Clamp(s.Level/100,0,1);
         float amount=s.Profile=="Footsteps"?Math.Clamp(s.FocusPercent,0,AudioSettings.MaximumFocus)*.01f:0;
+        var model=s.AdaptiveFootsteps?s.Model:null;
         float change=1f/Math.Max(1,rate/100);
         for(int f=0;f<frames;f++)
         {
@@ -85,7 +91,7 @@ public sealed class Processor
                 if(fade>0)y+=mix*(Apply(previous![c],x)-y);
                 samples[p+c]=y;
             }
-            focus.Frame(samples,p,amount);
+            focus.Frame(samples,p,amount,model);
             for(int c=0;c<channels;c++)
             {
                 samples[p+c]*=level;
@@ -109,6 +115,8 @@ public sealed class AudioEngine : IDisposable
     private MMDevice? sourceDevice, outputDevice;
     private Processor? processor;
     public float Activity => processor?.Activity ?? 0;
+    public float ImpactActivity => processor?.ImpactActivity ?? 0;
+    public long AdaptiveFrames => processor?.AdaptiveFrames ?? 0;
     private readonly Func<AudioSettings> settings;
     private float[] scratch = [];
     private volatile bool stopping;

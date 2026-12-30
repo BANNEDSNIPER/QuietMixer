@@ -18,6 +18,10 @@ See [START HERE](QuietMixer/START%20HERE.txt) for routing and troubleshooting. T
 
 Use the Theme picker to switch between six palettes. Use Check for update to look for the latest GitHub release, then Update to replace the current executable and restart in the same folder. Quiet Mixer keeps its existing settings and leaves VB-CABLE installed.
 
+## Adaptive Footsteps
+
+Open **AI**, download the 1 KB model and select **Footsteps** with Step focus above zero. The model uses six spectral features to adjust EQ during playback. Audio stays on your PC. The weights were trained on synthetic mixtures, so results vary with the game mix. You can turn the model off from the AI tab.
+
 ## Build from source
 
 With the .NET 10 SDK on Windows, run the following from the repository root.
