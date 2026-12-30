@@ -18,6 +18,21 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if(args is ["--apply-update",var parent,var playback,var hash] && int.TryParse(parent,out int oldId))
+        {
+            Updater.Apply(oldId,playback=="play",hash);
+            return;
+        }
+        if(args is ["--check-update-test",var reportPath])
+        {
+            try
+            {
+                var release=Updater.Check().GetAwaiter().GetResult();
+                File.WriteAllText(reportPath,release==null?"Up to date":release.Version.ToString());
+            }
+            catch(Exception ex){File.WriteAllText(reportPath,ex.Message);Environment.ExitCode=1;}
+            return;
+        }
         if (args.Length == 2 && args[0] == "--list-devices")
         {
             try { File.WriteAllLines(args[1], AudioEngine.Devices().Select(d => d.Name + " | " + d.Id)); }
@@ -107,7 +122,38 @@ internal static class Program
             return;
         }
         ApplicationConfiguration.Initialize();
-        Application.Run(new MainWindow(args.Contains("--play")));
+        if(args is ["--theme-preview",var output])
+        {
+            using var sheet=new Bitmap(1320,1380);
+            using var canvas=Graphics.FromImage(sheet);
+            canvas.Clear(Color.FromArgb(34,37,43));
+            using var title=new Font("Segoe UI Semibold",19);
+            for(int i=0;i<Theme.Names.Length;i++)
+            {
+                string name=Theme.Names[i];
+                using var window=new MainWindow(false,name);
+                window.FormBorderStyle=FormBorderStyle.None;
+                window.ShowInTaskbar=false;
+                window.StartPosition=FormStartPosition.Manual;
+                window.Location=new Point(-10000,-10000);
+                using var bitmap=new Bitmap(window.ClientSize.Width,window.ClientSize.Height);
+                window.Show();
+                window.Update();
+                window.DrawToBitmap(bitmap,new Rectangle(Point.Empty,bitmap.Size));
+                int x=20+i%2*650,y=12+i/2*456;
+                canvas.DrawString(name,title,Brushes.White,x,y);
+                canvas.DrawImage(bitmap,new Rectangle(x,y+38,630,403));
+            }
+            sheet.Save(output,System.Drawing.Imaging.ImageFormat.Png);
+            return;
+        }
+        using var instance=new Mutex(true,"QuietMixer-"+Environment.UserName,out bool first);
+        if(!first)return;
+        using var main=new MainWindow(args.Contains("--play"));
+        int cleanup=Array.IndexOf(args,"--cleanup-update");
+        if(cleanup>=0 && cleanup+1<args.Length && int.TryParse(args[cleanup+1],out int helper))
+            main.Shown+=async (_,_)=>await Updater.Cleanup(helper);
+        Application.Run(main);
     }
 }
 
@@ -128,7 +174,8 @@ internal static class Store
             if(s.Profile!="Custom" && !Presets.Curves.ContainsKey(s.Profile))s.Profile="Footsteps";
             s.Eq=(s.Profile=="Custom"?s.Custom:Presets.Curves[s.Profile]).ToArray();
             s.Level=Math.Clamp(s.Level,0,100);
-            s.FocusPercent=Math.Clamp(s.FocusPercent,0,100);
+            s.FocusPercent=Math.Clamp(s.FocusPercent,0,AudioSettings.MaximumFocus);
+            if(!Theme.Names.Contains(s.Appearance))s.Appearance="Graphite";
             if(s.Latency is not (50 or 75 or 100 or 150))s.Latency=75;
             return s;
         }

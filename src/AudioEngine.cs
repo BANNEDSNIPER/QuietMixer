@@ -19,9 +19,11 @@ public static class Presets
 
 public sealed class AudioSettings
 {
+    public const int MaximumFocus = 200;
     public int SchemaVersion { get; set; } = 5;
     public float Level { get; set; } = 65;
     public int FocusPercent { get; set; } = 80;
+    public string Appearance { get; set; } = "Graphite";
     public float[] Eq { get; set; } = Presets.Curves["Footsteps"].ToArray();
     public string Profile { get; set; } = "Footsteps";
     public float[] Custom { get; set; } = Presets.Curves["Footsteps"].ToArray();
@@ -70,7 +72,7 @@ public sealed class Processor
             previous=filters; current=requested; filters=Build(current); fade=ramp;
         }
         float target=Math.Clamp(s.Level/100,0,1);
-        float amount=s.Profile=="Footsteps"?Math.Clamp(s.FocusPercent,0,100)*.01f:0;
+        float amount=s.Profile=="Footsteps"?Math.Clamp(s.FocusPercent,0,AudioSettings.MaximumFocus)*.01f:0;
         float change=1f/Math.Max(1,rate/100);
         for(int f=0;f<frames;f++)
         {

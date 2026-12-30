@@ -107,13 +107,14 @@ internal sealed class StepFocus
         if(focus<.004f){focus=0;return;}
 
         // One real gain per frequency shared by both ears, with no panning,
-        // phase rotation or crossfeed. Bound the lift on loud onsets.
+        // phase rotation or crossfeed. Above 100%, increase the lift while
+        // keeping background attenuation at the existing maximum.
         float lift=7*(1-Rise(attack,.0018f,.013f));
         float duck=5*Rise(total,.000025f,.0012f);
         for(int k=0;k<bins;k++)
         {
             float m=(mask[Math.Max(0,k-1)]+4*mask[k]+mask[Math.Min(bins-1,k+1)])/6;
-            float db=strength*focus*(lift*m-duck*(1-m));
+            float db=focus*(strength*lift*m-Math.Min(1,strength)*duck*(1-m));
             gain[k]=MathF.Pow(10,db/20)-1;
         }
         for(int c=0;c<channels;c++)

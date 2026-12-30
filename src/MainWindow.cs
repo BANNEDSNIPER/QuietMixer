@@ -4,10 +4,24 @@ namespace QuietMixer;
 
 internal static class Theme
 {
-    public static readonly Color Bg = Color.FromArgb(22,25,27), Card = Color.FromArgb(31,35,38),
-        Edge = Color.FromArgb(54,60,63), Text = Color.FromArgb(231,235,234),
-        Muted = Color.FromArgb(151,161,162), Accent = Color.FromArgb(112,202,179),
-        Active = Color.FromArgb(39,65,59);
+    public static readonly string[] Names=["Graphite","Paper","Midnight","Ink","Sand","Frost"];
+    public static Color Bg,Card,Edge,Text,Muted,Accent,Active;
+    public static void Use(string name)
+    {
+        string[] palette=name switch
+        {
+            "Paper"=>["E9EEEB","FBFDFB","C4CEC8","192820","51635A","23755E","DCEFE6"],
+            "Midnight"=>["121B2B","1A263A","394A64","EDF3FF","ADBBD2","94BEFF","2C4163"],
+            "Ink"=>["1B1722","251F2D","493D54","F5EFFA","C2B2CD","D6A8F1","42304E"],
+            "Sand"=>["EEE5D8","FCF7ED","D5C7B4","30271D","68584A","975629","F3DFC9"],
+            "Frost"=>["E6EDF5","F8FBFF","BFCEDD","1C3048","4C6178","2A61A2","DCE9F8"],
+            _=>["15171A","1C1F23","3A3E44","EDEFF1","A4ADB6","7FD6BE","2A3E3B"]
+        };
+        var colors=palette.Select(hex=>ColorTranslator.FromHtml("#"+hex)).ToArray();
+        Bg=colors[0];Card=colors[1];Edge=colors[2];Text=colors[3];
+        Muted=colors[4];Accent=colors[5];Active=colors[6];
+    }
+    static Theme()=>Use("Graphite");
 }
 
 internal static class Shape
@@ -24,15 +38,44 @@ internal static class Shape
 
 internal sealed class Response : Control
 {
-    public float[] Bands = new float[8];
+    const int Samples=161;
+    readonly float[] from=new float[Samples], to=new float[Samples];
+    readonly System.Windows.Forms.Timer motion=new(){Interval=16};
+    readonly System.Diagnostics.Stopwatch elapsed=new();
     public Response(){DoubleBuffered=true;BackColor=Theme.Card;}
-    float Db(double f)
+    float Progress => elapsed.IsRunning?1-MathF.Pow(1-Math.Clamp(elapsed.ElapsedMilliseconds/150f,0,1),3):1;
+    public void SetBands(float[] bands)
+    {
+        float progress=Progress;
+        for(int i=0;i<Samples;i++)
+        {
+            from[i]+=(to[i]-from[i])*progress;
+            to[i]=Db(Frequency(i/(double)(Samples-1)),bands);
+        }
+        motion.Tick-=Animate;
+        if(!IsHandleCreated || !SystemInformation.IsMenuAnimationEnabled){elapsed.Reset();Invalidate();return;}
+        motion.Tick+=Animate;
+        elapsed.Restart();
+        motion.Start();
+    }
+    void Animate(object? sender,EventArgs e)
+    {
+        if(Progress>=1){motion.Stop();elapsed.Reset();}
+        Invalidate();
+    }
+    protected override void Dispose(bool disposing)
+    {
+        if(disposing)motion.Dispose();
+        base.Dispose(disposing);
+    }
+    static double Frequency(double t)=>24*Math.Pow(20000.0/24,t);
+    static float Db(double f,float[] bands)
     {
         var z=System.Numerics.Complex.FromPolarCoordinates(1,-Math.Tau*f/48000);
         double db=0;
-        for(int i=0;i<Bands.Length;i++)
+        for(int i=0;i<bands.Length;i++)
         {
-            double w=Math.Tau*Presets.Hz[i]/48000, a=Math.Pow(10,Bands[i]/40), alpha=Math.Sin(w)/(2*Presets.Q);
+            double w=Math.Tau*Presets.Hz[i]/48000, a=Math.Pow(10,bands[i]/40), alpha=Math.Sin(w)/(2*Presets.Q);
             var v=1-2*Math.Cos(w)*z+z*z;
             var b=alpha*(1-z*z);
             db+=20*Math.Log10(((v+a*b)/(v+b/a)).Magnitude);
@@ -44,16 +87,19 @@ internal sealed class Response : Control
         var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
         float mid=Height/2f,scale=Height/32f;
         float X(float hz)=>(Width-1)*(float)(Math.Log(hz/24)/Math.Log(20000.0/24));
-        float Y(float hz)=>Math.Clamp(mid-Db(hz)*scale,2,Height-3);
         using var grid=new Pen(Theme.Edge);
         foreach(int hz in Presets.Hz)g.DrawLine(grid,X(hz),3,X(hz),Height-4);
+        g.DrawLine(grid,0,mid-10*scale,Width,mid-10*scale);
+        g.DrawLine(grid,0,mid+10*scale,Width,mid+10*scale);
         g.DrawLine(grid,0,mid,Width,mid);
-        var pts=Enumerable.Range(0,251).Select(i=>new PointF((Width-1)*i/250f,Y((float)(24*Math.Pow(20000.0/24,i/250.0))))).ToArray();
-        using var area=new SolidBrush(Color.FromArgb(24,Theme.Accent));
-        g.FillPolygon(area,[..pts,new PointF(Width,Height),new PointF(0,Height)]);
+        float progress=Progress;
+        var pts=new PointF[Samples];
+        for(int i=0;i<Samples;i++)
+            pts[i]=new PointF((Width-1)*i/(float)(Samples-1),
+                Math.Clamp(mid-(from[i]+(to[i]-from[i])*progress)*scale,2,Height-3));
+        using var area=new SolidBrush(Color.FromArgb(20,Theme.Accent));
+        g.FillPolygon(area,[..pts,new PointF(Width,mid),new PointF(0,mid)]);
         using var pen=new Pen(Theme.Accent,2);g.DrawLines(pen,pts);
-        using var dot=new SolidBrush(Theme.Text);
-        foreach(int hz in Presets.Hz)g.FillEllipse(dot,X(hz)-3,Y(hz)-3,6,6);
     }
 }
 internal sealed class MainWindow : Form
@@ -72,6 +118,10 @@ internal sealed class MainWindow : Form
     readonly Panel meter;
     readonly ConsoleSlider focusSlider;
     readonly Label focusValue,focusTitle;
+    readonly StudioCombo appearance=new();
+    readonly Button checkUpdate,installUpdate;
+    readonly Label updateStatus;
+    ReleaseUpdate? availableUpdate;
     List<(string Id,string Name)> devices=[];
     bool updating;
     static Label Caption(Control parent,string text,int x,int y,int w,int h,int size=10,bool bold=false,bool muted=false,bool right=false)
@@ -89,61 +139,62 @@ internal sealed class MainWindow : Form
     }
     static void Picker(Control parent,ComboBox c,string name,int y)
     {
-        Caption(parent,name,20,y,322,22,10,false,true);
-        c.Bounds=new(20,y+27,326,34);c.BackColor=Theme.Bg;c.ForeColor=Theme.Text;
+        Caption(parent,name,16,y,264,20,10,false,true);
+        c.Bounds=new(16,y+20,264,28);c.BackColor=Theme.Bg;c.ForeColor=Theme.Text;
         c.DropDownStyle=ComboBoxStyle.DropDownList;c.DropDownWidth=455;c.AccessibleName=name;
         parent.Controls.Add(c);
     }
-    public MainWindow(bool play)
+    public MainWindow(bool play,string? preview=null)
     {
         engine=new AudioEngine(()=>settings);
         Text="Quiet Mixer";Font=new Font("Segoe UI",10); BackColor=Theme.Bg; ForeColor=Theme.Text;
         StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
-        AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);ClientSize=new Size(972,608);
-        Controls.Add(new WaveMark{Bounds=new(20,21,28,24)});
-        Caption(this,"Quiet Mixer",58,10,224,44,16,true);
-        var left=new Panel{Bounds=new(18,66,366,470),BackColor=Theme.Card};
-        var right=new Panel{Bounds=new(396,66,558,470),BackColor=Theme.Card};
+        AutoScaleMode=AutoScaleMode.Dpi;AutoScaleDimensions=new SizeF(96,96);ClientSize=new Size(864,552);
+        Controls.Add(new WaveMark{Bounds=new(20,20,28,24)});
+        Caption(this,"Quiet Mixer",56,12,232,40,17,true);
+        var left=new Panel{Bounds=new(20,64,296,372),BackColor=Theme.Card};
+        var right=new Panel{Bounds=new(332,64,512,372),BackColor=Theme.Card};
         Controls.AddRange([left,right]);
-        int bx=396;
+        int bx=332;
         foreach(string name in Presets.Curves.Keys.Append("Custom"))
         {
-            var b=ButtonOn(this,name,bx,15,106,36);buttons[name]=b;b.Click+=(_,_)=>Choose(name);bx+=113;
+            var b=ButtonOn(this,name,bx,16,96,32);buttons[name]=b;b.Click+=(_,_)=>Choose(name);bx+=104;
         }
-        Caption(left,"Playback",19,10,192,40,14,true);
-        refresh=ButtonOn(left,"Refresh",244,14,102,33);refresh.Click+=(_,_)=>RefreshDevices();
-        Picker(left,source,"Game output",61);
-        Picker(left,dest,"Headphones",139);
-        Picker(left,latency,"Buffer",217);
+        Caption(left,"Playback",16,8,160,32,13,true);
+        refresh=ButtonOn(left,"Refresh",200,8,80,32);refresh.Click+=(_,_)=>RefreshDevices();
+        Picker(left,source,"Game output",48);
+        Picker(left,dest,"Headphones",104);
+        Picker(left,latency,"Buffer",160);
         latency.Items.AddRange(["50 ms","75 ms","100 ms","150 ms"]);latency.SelectedItem=settings.Latency+" ms";
         latency.SelectedIndexChanged+=(_,_)=>{settings.Latency=int.Parse(latency.Text.Split(' ')[0]);Save();};
         source.SelectedIndexChanged+=(_,_)=>DeviceChanged();dest.SelectedIndexChanged+=(_,_)=>DeviceChanged();
-        Caption(left,"Headphone level",20,300,240,26,10,true);
-        var levelLabel=Caption(left,settings.Level.ToString("0")+"%",260,300,86,26,10,true,false,true);
-        var volume=new ConsoleSlider{Bounds=new(15,329,336,30),Value=(int)settings.Level,BackColor=Theme.Card,AccessibleName="Headphone level"};
+        Caption(left,"Headphone level",16,216,176,24,10);
+        var levelLabel=Caption(left,settings.Level.ToString("0")+"%",200,216,80,24,10,true,false,true);
+        var volume=new ConsoleSlider{Bounds=new(12,240,272,24),Value=(int)settings.Level,BackColor=Theme.Card,AccessibleName="Headphone level"};
         left.Controls.Add(volume);
         volume.ValueChanged+=(_,_)=>{settings.Level=volume.Value;levelLabel.Text=volume.Value+"%";Save();};
-        focusTitle=Caption(left,"Step focus",20,361,190,25,10,true);
-        focusValue=Caption(left,"",207,361,139,25,10,true,false,true);
-        focusSlider=new ConsoleSlider{Bounds=new(15,387,336,30),Value=settings.FocusPercent,
+        focusTitle=Caption(left,"Step focus",16,268,132,24,10,true);
+        focusValue=Caption(left,"",148,268,132,24,10,true,false,true);
+        focusSlider=new ConsoleSlider{Bounds=new(12,292,272,24),Maximum=AudioSettings.MaximumFocus,Value=settings.FocusPercent,
             BackColor=Theme.Card,AccessibleName="Step focus",AccessibleDescription="Lift likely footsteps and lower competing sounds. Zero keeps the EQ alone."};
         left.Controls.Add(focusSlider);
         focusSlider.ValueChanged+=(_,_)=>{settings.FocusPercent=focusSlider.Value;UpdateFocus();Save();};
-        Caption(left,"Output",20,419,178,25,10,false,true);
-        readout=Caption(left,"—",200,419,146,25,10,false,true,true);
-        var rail=new Panel{Bounds=new(22,450,322,7),BackColor=Theme.Edge};
+        Caption(left,"Output",16,324,128,24,10,false,true);
+        readout=Caption(left,"—",144,324,136,24,10,false,true,true);
+        var rail=new Panel{Bounds=new(16,352,264,4),BackColor=Theme.Edge};
         meter=new Panel{Bounds=new(0,0,0,7),BackColor=Theme.Accent};rail.Controls.Add(meter);left.Controls.Add(rail);
-        Caption(right,"Equalizer",19,10,190,40,14,true);
-        details=Caption(right,"",200,13,338,34,10,false,true,true);
-        graph.Bounds=new(24,54,510,100);right.Controls.Add(graph);
+        Caption(right,"Equalizer",20,8,160,32,13,true);
+        details=Caption(right,"",180,8,312,32,10,false,true,true);
+        graph.Bounds=new(20,48,472,152);right.Controls.Add(graph);
         for(int i=0;i<Presets.Hz.Length;i++)
         {
-            int j=i,y=168+i*36,hz=Presets.Hz[i];
+            int j=i,x=16+i*60,hz=Presets.Hz[i];
             string label=hz<1000?hz+" Hz":(hz/1000f).ToString("0.#")+" kHz";
-            Caption(right,label,20,y,83,30,10,false,true);
-            var fader=new ConsoleSlider{Minimum=-10,Maximum=10,Bounds=new(98,y,356,30),BackColor=Theme.Card,AccessibleName=label};
+            var fader=new ConsoleSlider{Minimum=-10,Maximum=10,Vertical=true,Bounds=new(x+8,232,44,100),BackColor=Theme.Card,AccessibleName=label};
             right.Controls.Add(fader);sliders.Add(fader);
-            numbers.Add(Caption(right,"",458,y,78,30,10,true,false,true));
+            var number=Caption(right,"",x,208,60,24,9,true);
+            number.TextAlign=ContentAlignment.MiddleCenter;numbers.Add(number);
+            Caption(right,label,x,332,60,24,9,false,true).TextAlign=ContentAlignment.MiddleCenter;
             fader.ValueChanged+=(_,_)=>
             {
                 if(updating)return;
@@ -151,15 +202,102 @@ internal sealed class MainWindow : Form
                 Choose("Custom");
             };
         }
-        status=Caption(this,"Stopped",20,548,740,44,10,false,true);
-        start=ButtonOn(this,"Start playback",778,550,176,42);start.BackColor=Theme.Accent;start.ForeColor=Theme.Bg;
+        status=Caption(this,"Stopped",20,448,632,40,10,false,true);
+        start=ButtonOn(this,"Start playback",668,448,176,40);start.BackColor=Theme.Text;start.ForeColor=Theme.Bg;
         start.Click+=(_,_)=>TogglePlayback();
+        Caption(this,"Theme",20,504,56,32,10,false,true);
+        appearance.Bounds=new(80,506,124,30);
+        appearance.AccessibleName="Theme";
+        appearance.DropDownStyle=ComboBoxStyle.DropDownList;
+        appearance.Items.AddRange(Theme.Names);
+        appearance.SelectedItem=preview??settings.Appearance;
+        appearance.SelectedIndexChanged+=(_,_)=>{
+            settings.Appearance=(string)appearance.SelectedItem!;
+            ApplyTheme(settings.Appearance);
+            Save();
+        };
+        Controls.Add(appearance);
+        checkUpdate=ButtonOn(this,"Check for update",520,504,160,32);
+        installUpdate=ButtonOn(this,"Update",688,504,156,32);
+        installUpdate.Enabled=false;
+        updateStatus=Caption(this,"Version "+Updater.Current,216,504,292,32,9,false,true);
+        checkUpdate.Click+=async (_,_)=>await CheckUpdate();
+        installUpdate.Click+=async (_,_)=>await InstallUpdate();
         timer.Tick+=(_,_)=>ReadMeter();
         saveTimer.Tick+=(_,_)=>{saveTimer.Stop();if(!Store.Save(settings))status.Text="Settings could not be saved.";};
         engine.Fault+=message=>{if(IsHandleCreated&&!IsDisposed)BeginInvoke((Action)(()=>{engine.Stop();UpdateStatus("Audio stopped — "+message);}));};
-        FormClosing+=(_,_)=>{timer.Stop();saveTimer.Stop();engine.Dispose();Store.Save(settings);};
-        Choose(settings.Profile);RefreshDevices();
+        FormClosing+=(_,_)=>{timer.Stop();saveTimer.Stop();engine.Dispose();if(preview==null)Store.Save(settings);};
+        Choose(preview==null?settings.Profile:"Footsteps");
+        ApplyTheme(preview??settings.Appearance);
+        if(preview==null)RefreshDevices();
+        else
+        {
+            saveTimer.Stop();
+            source.Items.Add("CABLE Input (VB-Audio)");source.SelectedIndex=0;
+            dest.Items.Add("Stereo headphones");dest.SelectedIndex=0;
+            saveTimer.Stop();
+        }
         if(play)Shown+=(_,_)=>TogglePlayback();
+    }
+    void ApplyTheme(string name)
+    {
+        var oldMuted=Theme.Muted;
+        Theme.Use(name);
+        void Paint(Control parent)
+        {
+            foreach(Control child in parent.Controls)
+            {
+                bool muted=child.ForeColor==oldMuted;
+                child.BackColor=child is ComboBox or WaveMark?Theme.Bg:
+                    child is Label?parent.BackColor:Theme.Card;
+                child.ForeColor=muted?Theme.Muted:Theme.Text;
+                Paint(child);
+                child.Invalidate();
+            }
+        }
+        BackColor=Theme.Bg; ForeColor=Theme.Text;
+        Paint(this);
+        meter.Parent!.BackColor=Theme.Edge;
+        meter.BackColor=Theme.Accent;
+        start.BackColor=Theme.Text;start.ForeColor=Theme.Bg;
+        foreach(var entry in buttons)
+        {
+            entry.Value.BackColor=entry.Key==settings.Profile?Theme.Active:Theme.Card;
+            entry.Value.ForeColor=entry.Key==settings.Profile?Theme.Accent:Theme.Text;
+        }
+        UpdateFocus();
+    }
+    async Task CheckUpdate()
+    {
+        checkUpdate.Enabled=installUpdate.Enabled=false;
+        availableUpdate=null;
+        updateStatus.Text="Checking GitHub…";
+        try
+        {
+            availableUpdate=await Updater.Check();
+            updateStatus.Text=availableUpdate==null?"You're up to date":"Version "+availableUpdate.Version+" available";
+        }
+        catch(Exception ex){updateStatus.Text="Check failed";MessageBox.Show(this,ex.Message,"Quiet Mixer");}
+        finally{checkUpdate.Enabled=true;installUpdate.Enabled=availableUpdate!=null;}
+    }
+    async Task InstallUpdate()
+    {
+        if(availableUpdate==null)return;
+        checkUpdate.Enabled=installUpdate.Enabled=false;
+        updateStatus.Text="Downloading update…";
+        try
+        {
+            await Updater.Stage(availableUpdate,Path.GetFullPath(Environment.ProcessPath!));
+            if(!Store.Save(settings))throw new IOException("Could not save your settings.");
+            Updater.Restart(engine.Running,availableUpdate.Hash);
+            Close();
+        }
+        catch(Exception ex)
+        {
+            updateStatus.Text="Update failed";
+            MessageBox.Show(this,ex.Message,"Quiet Mixer");
+            checkUpdate.Enabled=installUpdate.Enabled=true;
+        }
     }
     void Choose(string name)
     {
@@ -177,7 +315,7 @@ internal sealed class MainWindow : Form
             sliders[i].Value=(int)settings.Eq[i]; numbers[i].Text=settings.Eq[i].ToString("+0;-0;0")+" dB";
             sliders[i].AccessibleDescription=numbers[i].Text;
         }
-        graph.Bands=settings.Eq;graph.Invalidate();updating=false;Save();
+        graph.SetBands(settings.Eq);updating=false;Save();
     }
     void UpdateFocus()
     {

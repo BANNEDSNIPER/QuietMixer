@@ -35,7 +35,7 @@ internal sealed class StudioButton : Button
         using var fill=new SolidBrush(hover && BackColor==Theme.Card ? Theme.Active : BackColor);
         using var border=new Pen(BackColor==Theme.Accent ? Theme.Accent : Theme.Edge);
         g.FillPath(fill,path); g.DrawPath(border,path);
-        TextRenderer.DrawText(g,Text,Font,r,ForeColor,TextFormatFlags.HorizontalCenter |
+        TextRenderer.DrawText(g,Text,Font,r,Enabled?ForeColor:Theme.Muted,TextFormatFlags.HorizontalCenter |
             TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         if(Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g,Rectangle.Inflate(r,-4,-4));
     }
@@ -44,6 +44,8 @@ internal sealed class StudioButton : Button
 internal sealed class ConsoleSlider : Control
 {
     private int min, max=100, val;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Vertical { get; set; }
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int Minimum { get=>min; set { min=value; Value=Math.Max(val,min); Invalidate(); } }
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -61,30 +63,38 @@ internal sealed class ConsoleSlider : Control
             ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
         TabStop=true; Cursor=Cursors.Hand; AccessibleRole=AccessibleRole.Slider;
     }
-    private int Position => 9+(int)Math.Round((Width-18)*(val-min)/(double)Math.Max(1,max-min));
+    private int TrackLength => (Vertical ? Height : Width)-18;
+    private int Position => 9+(int)Math.Round(TrackLength*(val-min)/(double)Math.Max(1,max-min));
     protected override void OnPaint(PaintEventArgs e)
     {
         var g=e.Graphics; g.SmoothingMode=SmoothingMode.AntiAlias;
         g.Clear(BackColor);
-        int y=Height/2, x=Position;
+        if(Vertical){g.TranslateTransform(0,Height);g.RotateTransform(-90);}
+        int width=Vertical?Height:Width;
+        int y=(Vertical?Width:Height)/2, x=Position;
         using var track=new Pen(Theme.Edge,4) { StartCap=LineCap.Round, EndCap=LineCap.Round };
         using var fill=new Pen(Enabled?Theme.Accent:Theme.Muted,4) { StartCap=LineCap.Round, EndCap=LineCap.Round };
-        g.DrawLine(track,9,y,Width-9,y);
-        int origin=min<0?Width/2:9;
+        g.DrawLine(track,9,y,width-9,y);
+        int origin=min<0?width/2:9;
         if(x!=origin) g.DrawLine(fill,origin,y,x,y);
         if(min<0) {using var center=new Pen(Theme.Muted); g.DrawLine(center,origin,y-5,origin,y+5);}
         using var knob=new SolidBrush(Enabled?Theme.Text:Theme.Muted);
         using var rim=new Pen(Enabled?Theme.Accent:Theme.Edge,2);
         g.FillEllipse(knob,x-6,y-6,12,12); g.DrawEllipse(rim,x-6,y-6,12,12);
+        g.ResetTransform();
         if(Focused && ShowFocusCues) ControlPaint.DrawFocusRectangle(g,Rectangle.Inflate(ClientRectangle,-1,-1));
     }
-    private void MoveTo(int x) => Value=min+(int)Math.Round(Math.Clamp((x-9)/(double)Math.Max(1,Width-18),0,1)*(max-min));
+    private void MoveTo(Point point)
+    {
+        int position=Vertical?Height-point.Y:point.X;
+        Value=min+(int)Math.Round(Math.Clamp((position-9)/(double)Math.Max(1,TrackLength),0,1)*(max-min));
+    }
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e); if(e.Button!=MouseButtons.Left) return;
-        Focus(); Capture=true; MoveTo(e.X);
+        Focus(); Capture=true; MoveTo(e.Location);
     }
-    protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if(Capture) MoveTo(e.X); }
+    protected override void OnMouseMove(MouseEventArgs e) { base.OnMouseMove(e); if(Capture) MoveTo(e.Location); }
     protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); Capture=false; }
     protected override bool IsInputKey(Keys keyData) => (keyData & Keys.KeyCode) is Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.Home or Keys.End or Keys.PageUp or Keys.PageDown || base.IsInputKey(keyData);
     protected override void OnKeyDown(KeyEventArgs e)

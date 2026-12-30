@@ -25,6 +25,8 @@ Step focus
 
 The bundle starts with Footsteps, 100% Step focus, a 70% headphone level
 and a 50 ms buffer. The label turns green when the effect is active.
+Step focus goes up to 200%. Above 100%, likely steps get more lift
+while background attenuation stays capped.
 Step focus can mistake other short sounds for steps. Lower it if the mix
 changes too much. At 0% you keep the EQ alone. Editing the eight bands
 selects Custom and disables Step focus. Select Footsteps to restore it.
@@ -42,3 +44,7 @@ VB-CABLE is donationware by Vincent Burel. Donations are welcome.
 The original VB-Audio package and its license are included unchanged.
 https://www.vb-cable.com  |  https://vb-audio.com/Cable/
 See Notices for the included .NET runtime and NAudio terms.
+
+Updates
+Click Check for update, then Update when a release is available.
+Quiet Mixer restarts at the same path and keeps its settings.

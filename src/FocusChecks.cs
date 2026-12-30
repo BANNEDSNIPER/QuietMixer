@@ -48,6 +48,13 @@ internal static class FocusChecks
             mix[2*i+1]=bed+.3f*Step(i-Onset-13);
         }
         float[] before=Render(mix,0,out _), after=Render(mix,80,out float active);
+        var standard=Render(mix,100,out _);
+        var maximum=Render(mix,200,out float maxActivity);
+        double extraLift=Db(maximum,2400,0,Onset+480)-Db(standard,2400,0,Onset+480);
+        double extraDuck=Db(maximum,800,0,Onset+480)-Db(standard,800,0,Onset+480);
+        log.Add($"200% vs 100%: scuff {extraLift:+0.00;-0.00} dB, background {extraDuck:+0.00;-0.00} dB");
+        ok &= extraLift>3 && Math.Abs(extraDuck)<.2 && maxActivity>1;
+        ok &= maximum.All(x=>float.IsFinite(x)&&Math.Abs(x)<=1f);
         log.Add($"Step focus at 80%, mixed transient, peak activity {active:F2}");
         foreach(int hz in new[]{200,2400,800})
         {

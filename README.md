@@ -14,6 +14,10 @@ The bundle starts on **Footsteps** with Step focus at 100%, headphone level at 7
 
 See [START HERE](QuietMixer/START%20HERE.txt) for routing and troubleshooting. The original [VB-CABLE](https://www.vb-cable.com) driver ZIP is included separately under its own terms. It is donationware by Vincent Burel. Donations are welcome.
 
+## Themes and updates
+
+Use the Theme picker to switch between six palettes. Use Check for update to look for the latest GitHub release, then Update to replace the current executable and restart in the same folder. Quiet Mixer keeps its existing settings and leaves VB-CABLE installed.
+
 ## Build from source
 
 With the .NET 10 SDK on Windows, run the following from the repository root.
