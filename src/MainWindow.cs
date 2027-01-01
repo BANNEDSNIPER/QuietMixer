@@ -165,7 +165,8 @@ internal sealed class MainWindow : Form
         int bx=332;
         foreach(string name in Presets.Curves.Keys.Append("Custom"))
         {
-            var b=ButtonOn(this,name,bx,16,80,32);buttons[name]=b;b.Click+=(_,_)=>Choose(name);bx+=86;
+            int width=name==Presets.QuietPeaks?96:76;
+            var b=ButtonOn(this,name,bx,16,width,32);buttons[name]=b;b.Click+=(_,_)=>Choose(name);bx+=width+6;
         }
         Caption(left,"Playback",16,8,160,32,13,true);
         refresh=ButtonOn(left,"Refresh",200,8,80,32);refresh.Click+=(_,_)=>RefreshDevices();
