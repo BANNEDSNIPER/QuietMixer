@@ -53,3 +53,8 @@ Adaptive Footsteps
 Open AI and click Download model. Choose Footsteps, set Step focus above
 zero and start playback. The model runs on this PC using game audio.
 Turn it off from the AI tab to return to the regular Footsteps preset.
+
+Quiet Peaks
+Choose Quiet Peaks to control sudden loud sounds. It applies fast peak
+reduction in three frequency bands and releases quickly after the sound.
+Choose Footsteps to go back to footstep EQ and the optional AI model.

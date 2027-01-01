@@ -165,7 +165,7 @@ internal sealed class MainWindow : Form
         int bx=332;
         foreach(string name in Presets.Curves.Keys.Append("Custom"))
         {
-            var b=ButtonOn(this,name,bx,16,96,32);buttons[name]=b;b.Click+=(_,_)=>Choose(name);bx+=104;
+            var b=ButtonOn(this,name,bx,16,80,32);buttons[name]=b;b.Click+=(_,_)=>Choose(name);bx+=86;
         }
         Caption(left,"Playback",16,8,160,32,13,true);
         refresh=ButtonOn(left,"Refresh",200,8,80,32);refresh.Click+=(_,_)=>RefreshDevices();
@@ -410,7 +410,7 @@ internal sealed class MainWindow : Form
             entry.Value.BackColor=entry.Key==name?Theme.Active:Theme.Card;
             entry.Value.ForeColor=entry.Key==name?Theme.Accent:Theme.Text;
         }
-        details.Text=name switch{"Footsteps"=>"Low impacts and shoe detail","Clarity"=>"Upper mids and treble","Flat"=>"No EQ gain","Warm"=>"Fuller bass and softer highs",_=>"Saved custom EQ"};
+        details.Text=name switch{"Footsteps"=>"Low impacts and shoe detail","Clarity"=>"Upper mids and treble","Flat"=>"No EQ gain","Warm"=>"Fuller bass and softer highs",Presets.QuietPeaks=>"Instant peak reduction · Fast recovery",_=>"Saved custom EQ"};
         UpdateFocus();
         UpdateModelActivity();
         for(int i=0;i<sliders.Count;i++)

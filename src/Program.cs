@@ -133,6 +133,7 @@ internal static class Program
             for(int i=pos;i+35<imp.Length;i+=2)ok &= Math.Abs(imp[i]-imp[i+35])<.00001f;
             results.Add("Static EQ and stereo checks: "+(ok?"PASS":"FAIL"));
             ok &= FocusChecks.Run(results);
+            ok &= PeakGuardChecks.Run(results);
             results.Add(ok?"PASS":"FAIL"); File.WriteAllLines(args[1],results); Environment.ExitCode=ok?0:1;
             return;
         }

@@ -6,13 +6,15 @@ namespace QuietMixer;
 
 public static class Presets
 {
+    public const string QuietPeaks = "Quiet Peaks";
     public static readonly int[] Hz=[55,140,260,500,1100,2300,4200,9000];
     public static readonly Dictionary<string,float[]> Curves = new()
     {
         ["Footsteps"]=[-4,4,3,-1,2,4,2,0],
         ["Clarity"]=[-2,-1,0,-1,1,3,3,1],
         ["Warm"]=[2,3,1,0,0,-1,-2,-1],
-        ["Flat"]=new float[Hz.Length]
+        ["Flat"]=new float[Hz.Length],
+        [QuietPeaks]=new float[Hz.Length]
     };
     public const float Q=1.15f;
 }
@@ -40,6 +42,7 @@ public sealed class Processor
     readonly int rate, channels, ramp;
     readonly Func<AudioSettings> settings;
     readonly StepFocus focus;
+    readonly PeakGuard peakGuard;
     public int Delay => focus.Delay;
     public float Activity => focus.Activity;
     public float ImpactActivity => focus.ImpactActivity;
@@ -53,7 +56,7 @@ public sealed class Processor
     {
         this.rate=rate; this.channels=channels; this.settings=settings;
         current=settings().Eq; level=settings().Level/100; ramp=Math.Max(1,rate/60);
-        filters=Build(current); focus=new StepFocus(rate,channels);
+        filters=Build(current); focus=new StepFocus(rate,channels);peakGuard=new PeakGuard(rate,channels);
     }
     BiQuadFilter[][] Build(float[] eq)
     {
@@ -79,6 +82,7 @@ public sealed class Processor
         float target=Math.Clamp(s.Level/100,0,1);
         float amount=s.Profile=="Footsteps"?Math.Clamp(s.FocusPercent,0,AudioSettings.MaximumFocus)*.01f:0;
         var model=s.AdaptiveFootsteps?s.Model:null;
+        bool quietPeaks=s.Profile==Presets.QuietPeaks;
         float change=1f/Math.Max(1,rate/100);
         for(int f=0;f<frames;f++)
         {
@@ -92,6 +96,7 @@ public sealed class Processor
                 samples[p+c]=y;
             }
             focus.Frame(samples,p,amount,model);
+            peakGuard.Process(samples,p,quietPeaks);
             for(int c=0;c<channels;c++)
             {
                 samples[p+c]*=level;

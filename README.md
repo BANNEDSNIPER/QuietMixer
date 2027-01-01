@@ -1,6 +1,6 @@
 # Quiet Mixer
 
-A Windows x64 headphone mixer with five presets, an eight-band equalizer and adjustable Step focus. It processes the game's playback audio and sends the result to your headset.
+A Windows x64 headphone mixer with six presets, an eight-band equalizer and adjustable Step focus. It processes the game's playback audio and sends the result to your headset.
 
 ## Set up a new PC
 
@@ -17,6 +17,10 @@ See [START HERE](QuietMixer/START%20HERE.txt) for routing and troubleshooting. T
 ## Themes and updates
 
 Use the Theme picker to switch between six palettes. Use Check for update to look for the latest GitHub release, then Update to replace the current executable and restart in the same folder. Quiet Mixer keeps its existing settings and leaves VB-CABLE installed.
+
+## Quiet Peaks
+
+Select **Quiet Peaks** to reduce sudden loud peaks. It cuts the loudest frequency bands immediately and returns gain quickly once the sound falls below the threshold. The game sends one combined mix, so sounds in the same band can be reduced together.
 
 ## Adaptive Footsteps
 
